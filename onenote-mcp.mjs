@@ -3,6 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { Client } from '@microsoft/microsoft-graph-client';
+import { z } from 'zod';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -475,6 +476,76 @@ server.tool(
     } catch (error) {
       console.error("Error creating page:", error);
       throw new Error(`Failed to create page: ${error.message}`);
+    }
+  }
+);
+
+// Tool for creating a new section
+server.tool(
+  "createSection",
+  "Create a new section in a notebook",
+  {
+    notebookId: z.string().describe("The ID of the notebook to create the section in"),
+    sectionName: z.string().describe("The name for the new section")
+  },
+  async ({ notebookId, sectionName }) => {
+    try {
+      await ensureGraphClient();
+      const response = await graphClient
+        .api(`/me/onenote/notebooks/${notebookId}/sections`)
+        .header("Content-Type", "application/json")
+        .post({ displayName: sectionName });
+      return { content: [{ type: "text", text: JSON.stringify(response) }] };
+    } catch (error) {
+      console.error("Error creating section:", error);
+      throw new Error(`Failed to create section: ${error.message}`);
+    }
+  }
+);
+
+// Tool for deleting a page
+server.tool(
+  "deletePage",
+  "Permanently delete a page (WARNING: cannot be undone, does not go to trash)",
+  {
+    pageId: z.string().describe("The ID of the page to delete")
+  },
+  async ({ pageId }) => {
+    try {
+      await ensureGraphClient();
+      await graphClient.api(`/me/onenote/pages/${pageId}`).delete();
+      return { content: [{ type: "text", text: "Page permanently deleted" }] };
+    } catch (error) {
+      console.error("Error deleting page:", error);
+      throw new Error(`Failed to delete page: ${error.message}`);
+    }
+  }
+);
+
+// Tool for updating page content
+server.tool(
+  "updatePageContent",
+  "Update page content using PATCH commands (append, prepend, insert, replace)",
+  {
+    pageId: z.string().describe("The ID of the page to update"),
+    commands: z.array(z.object({
+      target: z.string().describe("Target element (#id, 'body', or 'title')"),
+      action: z.enum(['append', 'prepend', 'insert', 'replace']).describe("Action to perform"),
+      content: z.string().describe("HTML content to add/replace"),
+      position: z.enum(['before', 'after']).optional().describe("Position for insert action")
+    })).describe("Array of PATCH commands to apply")
+  },
+  async ({ pageId, commands }) => {
+    try {
+      await ensureGraphClient();
+      await graphClient
+        .api(`/me/onenote/pages/${pageId}/content`)
+        .header("Content-Type", "application/json")
+        .patch(commands);
+      return { content: [{ type: "text", text: "Page content updated" }] };
+    } catch (error) {
+      console.error("Error updating page:", error);
+      throw new Error(`Failed to update page: ${error.message}`);
     }
   }
 );
