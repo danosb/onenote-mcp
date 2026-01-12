@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-import { McpServer } from './typescript-sdk/dist/esm/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { Client } from '@microsoft/microsoft-graph-client';
-import { StdioServerTransport } from './typescript-sdk/dist/esm/server/stdio.js';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -22,16 +22,13 @@ const tokenFilePath = path.join(__dirname, '.access-token.txt');
 
 // Create the MCP server
 const server = new McpServer(
-  { 
+  {
     name: "onenote",
-    version: "1.0.0",
-    description: "OneNote MCP Server" 
+    version: "1.0.0"
   },
   {
     capabilities: {
-      tools: {
-        listChanged: true
-      }
+      tools: {}
     }
   }
 );
@@ -100,7 +97,7 @@ async function ensureGraphClient() {
 }
 
 // Create graph client with device code auth or access token
-async function createGraphClient() {
+async function createGraphClient(captureDeviceCodeInfo) {
   if (accessToken) {
     // Use access token if available
     graphClient = Client.initWithMiddleware({
@@ -113,10 +110,12 @@ async function createGraphClient() {
     return { type: 'token', client: graphClient };
   } else {
     // Use device code flow
+    let deviceCodeInfo = null;
     const credential = new DeviceCodeCredential({
       clientId: clientId,
       userPromptCallback: (info) => {
-        // This will be shown to the user with the URL and code
+        // Capture the device code info to return to the user
+        deviceCodeInfo = info;
         console.error('\n' + info.message);
       }
     });
@@ -124,11 +123,11 @@ async function createGraphClient() {
     try {
       // Get an access token using device code flow
       const tokenResponse = await credential.getToken(scopes);
-      
+
       // Save the token for future use
       accessToken = tokenResponse.token;
       fs.writeFileSync(tokenFilePath, JSON.stringify({ token: accessToken }));
-      
+
       // Initialize Graph client with the token
       graphClient = Client.initWithMiddleware({
         authProvider: {
@@ -137,10 +136,14 @@ async function createGraphClient() {
           }
         }
       });
-      
-      return { type: 'device_code', client: graphClient };
+
+      return { type: 'device_code', client: graphClient, deviceCodeInfo };
     } catch (error) {
       console.error('Authentication error:', error);
+      // If we captured device code info before the error, include it
+      if (deviceCodeInfo && captureDeviceCodeInfo) {
+        return { type: 'device_code_error', error: error.message, deviceCodeInfo };
+      }
       throw new Error(`Authentication failed: ${error.message}`);
     }
   }
@@ -149,33 +152,39 @@ async function createGraphClient() {
 // Tool for starting authentication flow
 server.tool(
   "authenticate",
-  "Start the authentication flow with Microsoft Graph",
+  "Get instructions for authenticating with Microsoft Graph",
   async () => {
-    try {
-      const result = await createGraphClient();
-      if (result.type === 'device_code') {
-        return { 
-          content: [
-            {
-              type: "text",
-              text: "Authentication started. Please check the console for the URL and code."
-            }
-          ]
-        };
-      } else {
-        return { 
-          content: [
-            {
-              type: "text",
-              text: "Already authenticated with an access token."
-            }
-          ]
-        };
-      }
-    } catch (error) {
-      console.error("Error in authentication:", error);
-      throw new Error(`Authentication failed: ${error.message}`);
+    // Check if already authenticated
+    if (accessToken || fs.existsSync(tokenFilePath)) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: "Already authenticated with an access token."
+          }
+        ]
+      };
     }
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: `To authenticate with OneNote, please follow these steps:
+
+1. Open a terminal and navigate to: C:\\git\\SW\\onenote-mcp
+
+2. Run the authentication script:
+   node authenticate.js
+
+3. Follow the prompts to sign in with your Microsoft account
+
+4. Once complete, the access token will be saved automatically
+
+Alternatively, you can manually get a token from Microsoft Graph Explorer (https://developer.microsoft.com/en-us/graph/graph-explorer) and use the 'saveAccessToken' tool to save it.`
+        }
+      ]
+    };
   }
 );
 
