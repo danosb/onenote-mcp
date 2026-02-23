@@ -1,12 +1,12 @@
 # OneNote MCP Server
 
-A Model Context Protocol (MCP) server implementation that enables AI language models like Claude and other LLMs to interact with Microsoft OneNote.
-
-> This project is based on [azure-onenote-mcp-server](https://github.com/ZubeidHendricks/azure-onenote-mcp-server) by Zubeid Hendricks, with modifications to simplify authentication and improve usability.
+Does what it says on the tin: MCP server for Microsoft OneNote.  Utilizes native keychain, supports
+shared Notebooks, provides CLI and Python API.
 
 ## What Does This Do?
 
 This server allows AI assistants to:
+
 - Access your OneNote notebooks, sections, and pages
 - Create new pages in your notebooks
 - Search through your notes
@@ -14,68 +14,6 @@ This server allows AI assistants to:
 - Analyze and summarize your notes directly
 
 All of this happens directly through the AI interface without you having to switch contexts.
-
-## Using with AI Assistants
-
-### Setup for Cursor
-
-1. Clone this repository and follow the installation steps below
-2. Start the MCP server: `npm start`
-3. Register the server in Cursor:
-   - Open Cursor preferences (Cmd+, on Mac or Ctrl+, on Windows)
-   - Go to the "MCP" tab
-   - Add a new MCP server with these settings:
-     - Name: `onenote` 
-     - Command: `node`
-     - Args: `["/path/to/your/onenote-mcp.mjs"]` (use absolute path)
-
-   Here's the complete JSON configuration example:
-   ```json
-   {
-     "mcpServers": {
-       "onenote": {
-         "command": "node",
-         "args": ["/absolute/path/to/your/onenote-mcp.mjs"],
-         "env": {}
-       }
-     }
-   }
-   ```
-   
-4. Restart Cursor
-5. In Cursor, you can now interact with your OneNote data using natural language:
-
-```
-Can you show me my OneNote notebooks?
-Create a new page in my first notebook with a summary of this conversation
-Find notes related to "project planning" in my OneNote
-```
-
-The first time you ask about OneNote, the AI will guide you through the authentication process.
-
-### Setup for Claude Desktop (or other MCP-compatible assistants)
-
-1. Clone this repository and follow the installation steps below
-2. Start the MCP server: `npm start`
-3. In the Claude Desktop settings, add the OneNote MCP server:
-   - Name: `onenote`
-   - Command: `node`
-   - Args: `["/path/to/your/onenote-mcp.mjs"]` (use absolute path)
-   
-   JSON configuration example:
-   ```json
-   {
-     "mcpServers": {
-       "onenote": {
-         "command": "node",
-         "args": ["/absolute/path/to/your/onenote-mcp.mjs"],
-         "env": {}
-       }
-     }
-   }
-   ```
-   
-4. You can now ask Claude to interact with your OneNote data
 
 ## Features
 
@@ -88,11 +26,19 @@ The first time you ask about OneNote, the AI will guide you through the authenti
 - Read full content of all pages in a readable format
 - Search across your notes
 
+## Provenance
+
+Forked from [danosb/onenote-mcp](https://github.com/danosb/onenote-mcp) which was forked
+from [ZubeidHendricks/azure-onenote-mcp-server](https://github.com/ZubeidHendricks/azure-onenote-mcp-server).
+Pretty heavy refactoring & feature additions in this version.
+
 ## Installation
 
 ### Prerequisites
 
-- Node.js 16 or higher (install from [nodejs.org](https://nodejs.org/))
+- [Node.js](https://nodejs.org/) 18+ (current LTS recommended)
+- [uv](https://docs.astral.sh/uv/) (for Python client development)
+- Python 3.12+ (managed by uv; minimum 3.11)
 - An active Microsoft account with access to OneNote
 - Git (install from [git-scm.com](https://git-scm.com/))
 
@@ -103,22 +49,16 @@ git clone https://github.com/yourusername/onenote-mcp.git
 cd onenote-mcp
 ```
 
-### Step 2: Download the TypeScript SDK
-
-This project requires the MCP TypeScript SDK, which needs to be downloaded separately:
+### Step 2: Install Project Dependencies
 
 ```bash
-git clone https://github.com/modelcontextprotocol/typescript-sdk.git
-cd typescript-sdk
 npm install
-npm run build
-cd ..
 ```
 
-### Step 3: Install Project Dependencies
+### Step 3: Build the Server
 
 ```bash
-npm install
+npm run build
 ```
 
 ### Step 4: Start the MCP Server
@@ -127,11 +67,18 @@ npm install
 npm start
 ```
 
+If you install this package as a dependency, you can also run the CLI entrypoint:
+
+```bash
+onenote-mcp
+```
+
 This will start the MCP server, and you'll see a message:
+
 ```
 Server started successfully.
 Use the "authenticate" tool to start the authentication flow,
-or use "saveAccessToken" if you already have a token.
+or use "save_access_token" if you already have a token.
 ```
 
 ### Step 5: Authenticate Through Your AI Assistant
@@ -139,6 +86,7 @@ or use "saveAccessToken" if you already have a token.
 Once the server is running, you can authenticate directly through your AI assistant:
 
 1. In Cursor, Anthropic's Claude Desktop, or any MCP-compatible assistant, ask to authenticate with OneNote:
+
    ```
    Can you authenticate with my OneNote account?
    ```
@@ -153,18 +101,96 @@ Once the server is running, you can authenticate directly through your AI assist
 
 ## Available MCP Tools
 
-Once authenticated, the following tools are available for AI assistants to use:
+Once authenticated, the following tools are available for AI assistants to use.
+Tool names use `snake_case` per MCP ecosystem convention.
 
-| Tool Name | Description |
-|-----------|-------------|
-| `authenticate` | Start the Microsoft authentication flow |
-| `listNotebooks` | Get a list of all your OneNote notebooks |
-| `getNotebook` | Get details of a specific notebook |
-| `listSections` | List all sections in a notebook |
-| `listPages` | List all pages in a section |
-| `getPage` | Get the complete content of a specific page, including HTML formatting |
-| `createPage` | Create a new page with HTML content |
-| `searchPages` | Search for pages across your notebooks |
+### Personal Notebook Tools
+
+| Tool Name           | Description                                                 |
+| ------------------- | ----------------------------------------------------------- |
+| `authenticate`      | Start the Microsoft device-code authentication flow         |
+| `save_access_token` | Save a Microsoft Graph access token for later use           |
+| `list_notebooks`    | Get a list of all your OneNote notebooks                    |
+| `get_notebook`      | Get details of a specific notebook by ID or name            |
+| `list_sections`     | List sections, optionally filtered by notebook              |
+| `list_pages`        | List pages, optionally filtered by notebook and/or section  |
+| `get_page`          | Get the complete HTML content of a specific page            |
+| `create_page`       | Create a new page with HTML content in a section            |
+| `search_pages`      | Search page titles across your notebooks                    |
+| `info`              | Report server version, configuration, and dependency status |
+
+### Group Notebook Tools
+
+Group tools use a path-based interface: `"GroupName/NotebookName/SectionName/PageTitle"`.
+
+| Tool Name              | Path Depth                    | Description                                      |
+| ---------------------- | ----------------------------- | ------------------------------------------------ |
+| `list_groups`          | --                            | List Microsoft 365 groups with OneNote notebooks |
+| `list_group_notebooks` | `Group`                       | List notebooks in a group                        |
+| `list_group_sections`  | `Group/Notebook`              | List sections in a group notebook                |
+| `list_group_pages`     | `Group/Notebook/Section`      | List pages in a group section                    |
+| `get_group_page`       | `Group/Notebook/Section/Page` | Get full HTML content of a group page            |
+| `create_group_page`    | `Group/Notebook/Section`      | Create a new page in a group section             |
+| `search_group_pages`   | `Group`                       | Search page titles across a group's notebooks    |
+
+## MCP Tool Schemas
+
+Tools use explicit, validated schemas. Key inputs include:
+
+- `save_access_token`: `token` (string, required)
+- `get_notebook`: `notebookId` or `notebookName` (optional)
+- `list_sections`: `notebookId` or `notebookName` (optional)
+- `list_pages`: `notebookId`/`notebookName` and/or `sectionId`/`sectionName` (optional)
+- `get_page`: `pageId` or `pageTitle` (optional)
+- `create_page`: `notebookId`/`notebookName`, `sectionId`/`sectionName`, `title`, `html` (optional)
+- `search_pages`: `query` (string, required)
+- `list_group_notebooks`: `path` (e.g. `"Engineering"`)
+- `list_group_sections`: `path` (e.g. `"Engineering/Sprint Notes"`)
+- `list_group_pages`: `path` (e.g. `"Engineering/Sprint Notes/2024 Q4"`)
+- `get_group_page`: `path` (e.g. `"Engineering/Sprint Notes/2024 Q4/Retro"`)
+- `create_group_page`: `path`, `title`, `html` (optional)
+- `search_group_pages`: `path` + `query` (both required)
+
+## Additional CLI Tools
+
+Every MCP tool has a corresponding CLI script. Additional debugging scripts are also provided.
+
+### Personal Notebook CLI
+
+| Script                                   | Description                                        |
+| ---------------------------------------- | -------------------------------------------------- |
+| `npm run auth`                           | Authenticate via device code flow                  |
+| `npm run save-access-token -- "<token>"` | Save a Microsoft Graph access token                |
+| `npm run info`                           | Show server version, config, and dependency status |
+| `npm run list-notebooks`                 | List all your OneNote notebooks                    |
+| `npm run get-notebook -- "<name or id>"` | Get details of a specific notebook                 |
+| `npm run list-sections`                  | List sections in a notebook                        |
+| `npm run list-pages`                     | List pages in a section                            |
+| `npm run get-page -- "<page title>"`     | Print plain text content for a page                |
+| `npm run create-page`                    | Create a new page interactively                    |
+| `npm run search-pages -- "<query>"`      | Search page titles across notebooks                |
+
+### Group Notebook CLI
+
+| Script                                                              | Description                                      |
+| ------------------------------------------------------------------- | ------------------------------------------------ |
+| `npm run list-groups`                                               | List Microsoft 365 groups with OneNote notebooks |
+| `npm run list-group-notebooks -- "<group>"`                         | List notebooks in a group                        |
+| `npm run list-group-sections -- "<group>" ["notebook"]`             | List sections in a group notebook                |
+| `npm run list-group-pages -- "<group>" "<section>"`                 | List pages in a group section                    |
+| `npm run get-group-page -- "<Group/Notebook/Section/Page>"`         | Print plain text content for a group page        |
+| `npm run create-group-page -- "<Group/Notebook/Section>" ["title"]` | Create a new page in a group section             |
+| `npm run search-group-pages -- "<group>" "<query>"`                 | Search page titles in a group                    |
+
+### Debugging Scripts
+
+| Script                               | Description                                     |
+| ------------------------------------ | ----------------------------------------------- |
+| `npm run get-page-content`           | Inspect multiple fetch strategies for page HTML |
+| `npm run simple-page-content`        | Verify raw page content retrieval               |
+| `npm run get-all-page-contents`      | Summarize all pages                             |
+| `npm run get-all-page-contents-full` | Print full HTML for all pages                   |
+| `npm run read-all-pages`             | Read full content in a readable format          |
 
 ## Example Interactions
 
@@ -172,35 +198,28 @@ Here are some examples of how you can interact with the OneNote MCP through your
 
 ```
 User: Can you show me my OneNote notebooks?
-AI: (uses listNotebooks) I found 3 notebooks: "Work", "Personal", and "Projects"
+AI: (uses list_notebooks) I found 3 notebooks: "Work", "Personal", and "Projects"
 
 User: What sections are in my Projects notebook?
-AI: (uses listSections) Your Projects notebook has the following sections: "Active Projects", "Ideas", and "Completed"
+AI: (uses list_sections) Your Projects notebook has the following sections: "Active Projects", "Ideas", and "Completed"
 
 User: Create a new page in Projects with today's date as the title
-AI: (uses createPage) I've created a new page titled "2025-04-12" in your Projects notebook
+AI: (uses create_page) I've created a new page titled "2025-04-12" in your Projects notebook
 
 User: Find all my notes about machine learning
-AI: (uses searchPages) I found 5 pages with content related to machine learning...
+AI: (uses search_pages) I found 5 pages with content related to machine learning...
 
 User: Can you read and summarize my notes on the "Project Requirements" page?
-AI: (uses getPage) Based on your "Project Requirements" page, here's a summary: The project requires Python 3.8+, integration with AWS services, and completion by Q3. Key deliverables include a web dashboard, API, and documentation...
+AI: (uses get_page) Based on your "Project Requirements" page, here's a summary...
 
-User: Extract all the action items from my "Team Meeting" notes
-AI: (uses getPage) Here are all the action items from your "Team Meeting" notes:
-1. John to complete API documentation by Friday
-2. Sarah to schedule design review meeting
-3. Team to finalize Q3 roadmap by end of month
+User: What groups have OneNote notebooks?
+AI: (uses list_groups) I found 2 groups: "Engineering" (3 notebooks), "Marketing" (1 notebook)
 
-User: Summarize content of all my OneNote pages
-AI: (runs get-all-page-contents.js) Here's a summary of all your pages:
-- Questions: Contains strategic business questions about competitor analysis
-- 2025-04-12: Discussion about monetization strategy for bank transfers
-- Role Specification: Details about the Chief Payments Officer position
-...
+User: Show me the sections in the Engineering group's Sprint Notes notebook
+AI: (uses list_group_sections with path "Engineering/Sprint Notes") Found 4 sections: "2024 Q3", "2024 Q4", "2025 Q1", "2025 Q2"
 
-User: I want to read through all my OneNote pages so I can ask questions about them
-AI: (runs read-all-pages.js) I've retrieved the full content of all your pages in a readable format. Now you can ask me specific questions about any of the content.
+User: Read the retro page from Q4
+AI: (uses get_group_page with path "Engineering/Sprint Notes/2024 Q4/Retro") Here's the retrospective...
 ```
 
 ## Advanced: Direct Script Usage
@@ -208,26 +227,174 @@ AI: (runs read-all-pages.js) I've retrieved the full content of all your pages i
 For testing or development purposes, you can also use the provided scripts directly:
 
 ```bash
+# Build before running scripts
+npm run build
+
 # Authenticate with Microsoft
 npm run auth
 
-# List your notebooks
+# Server info
+npm run info
+
+# Personal notebooks
 npm run list-notebooks
-
-# List sections in your first notebook
+npm run get-notebook -- "Work"
 npm run list-sections
-
-# List pages in the first section
 npm run list-pages
-
-# Create a new page
+npm run get-page -- "Meeting Notes"
 npm run create-page
+npm run search-pages -- "project planning"
+
+# Group notebooks (shared/team notebooks)
+npm run list-groups
+npm run list-group-notebooks -- "Engineering Design"
+npm run list-group-sections -- "Engineering Design" "Engineering Design Notebook"
+npm run list-group-pages -- "Engineering Design" "Market Landscape"
+npm run get-group-page -- "Engineering/Sprint Notes/2024 Q4/Retro"
+npm run create-group-page -- "Engineering/Sprint Notes/2024 Q4" "New Retro"
+npm run search-group-pages -- "Engineering" "retro"
 
 # Summarize content of all pages
-node get-all-page-contents.js
+npm run get-all-page-contents
 
 # Read full content of all pages
-node read-all-pages.js
+npm run read-all-pages
+```
+
+## Configuration
+
+Environment variables are read from `.env` if present:
+
+- `CLIENT_ID`: Microsoft app client ID (optional; defaults to the Azure public client ID)
+- `GRAPH_ACCESS_TOKEN`: Use an existing token instead of device-code auth
+- `ONENOTE_MCP_TOKEN_STORAGE`: `keychain` (default), `file`, or `env`
+- `ONENOTE_MCP_LOG_FILE`: log file path override
+- `ONENOTE_MCP_LOG_LEVEL`: `info`, `debug`, etc.
+- `ONENOTE_MCP_CONSOLE_LOGGING`: `true` to enable console logging
+
+## Security Notes
+
+- Authentication tokens are stored in the OS keychain via `keytar` by default (macOS Keychain, Windows Credential Manager, Linux Secret Service)
+- Set `ONENOTE_MCP_TOKEN_STORAGE=file` to use `.access-token.txt` instead
+- Set `ONENOTE_MCP_TOKEN_STORAGE=env` to disable token persistence and rely on `GRAPH_ACCESS_TOKEN`
+- Tokens grant access to your OneNote data, so keep them secure
+- Tokens expire after some time, requiring re-authentication
+- No Azure setup or API keys are required
+
+## Guiding Principles
+
+This server is designed and maintained according to the following MCP best-practice references:
+
+- https://modelcontextprotocol.info/docs/best-practices/
+- https://www.merge.dev/blog/mcp-tool-schema
+- https://steipete.me/posts/2025/mcp-best-practices
+- https://www.linkedin.com/pulse/mcp-tool-descriptions-overview-examples-best-practices-merge-api-ptgue/
+- https://thenewstack.io/15-best-practices-for-building-mcp-servers-in-production/
+- https://zazencodes.com/blog/mcp-server-naming-conventions
+
+## Using with AI Assistants
+
+### Setup for Cursor
+
+1. Clone this repository and follow the installation steps below
+2. Build the server: `npm run build`
+3. Start the MCP server: `npm start`
+4. Register the server in Cursor:
+   - Open Cursor preferences (Cmd+, on Mac or Ctrl+, on Windows)
+   - Go to the "MCP" tab
+   - Add a new MCP server with these settings:
+     - Name: `onenote`
+     - Command: `node`
+   - Args: `["/path/to/your/onenote-mcp/dist/onenote-mcp.js"]` (use absolute path)
+
+   Here's the complete JSON configuration example:
+
+   ```json
+   {
+     "mcpServers": {
+       "onenote": {
+         "command": "node",
+         "args": ["/absolute/path/to/your/onenote-mcp/dist/onenote-mcp.js"],
+         "env": {}
+       }
+     }
+   }
+   ```
+
+5. Restart Cursor
+6. In Cursor, you can now interact with your OneNote data using natural language:
+
+```
+Can you show me my OneNote notebooks?
+Create a new page in my first notebook with a summary of this conversation
+Find notes related to "project planning" in my OneNote
+```
+
+The first time you ask about OneNote, the AI will guide you through the authentication process.
+
+### Setup for Claude Desktop (or other MCP-compatible assistants)
+
+1. Clone this repository and follow the installation steps below
+2. Build the server: `npm run build`
+3. Start the MCP server: `npm start`
+4. In the Claude Desktop settings, add the OneNote MCP server:
+   - Name: `onenote`
+   - Command: `node`
+
+- Args: `["/path/to/your/onenote-mcp/dist/onenote-mcp.js"]` (use absolute path)
+
+JSON configuration example:
+
+```json
+{
+  "mcpServers": {
+    "onenote": {
+      "command": "node",
+      "args": ["/absolute/path/to/your/onenote-mcp/dist/onenote-mcp.js"],
+      "env": {}
+    }
+  }
+}
+```
+
+5. You can now ask Claude to interact with your OneNote data
+
+### Setup for Claude Code
+
+1. Clone this repository and follow the installation steps below
+2. Build the server: `npm run build`
+3. Start the MCP server: `npm start`
+4. Add the MCP server configuration to `~/.claude.json`:
+
+```json
+{
+  "mcpServers": {
+    "onenote": {
+      "command": "node",
+      "args": ["/absolute/path/to/your/onenote-mcp/dist/onenote-mcp.js"],
+      "env": {}
+    }
+  }
+}
+```
+
+5. Restart Claude Code and use the OneNote tools
+
+
+## Versioning and Releases
+
+Versioning follows SemVer and is sourced from `package.json`. Tag releases with:
+
+```bash
+npm run release:tag
+```
+
+See `CHANGELOG.md` for release notes.
+
+## Testing
+
+```bash
+npm test
 ```
 
 ## Troubleshooting
@@ -237,29 +404,19 @@ node read-all-pages.js
 - If authentication fails, make sure you're using a modern browser without tracking prevention
 - Try clearing browser cookies and cache
 - If you get "expired_token" errors, restart the authentication process
+- On Linux, `keytar` requires Secret Service (e.g., `gnome-keyring`); use `ONENOTE_MCP_TOKEN_STORAGE=file` to bypass
 
 ### Server Won't Start
 
-- Verify Node.js is installed (version 16+): `node --version`
+- Verify Node.js is installed (version 18+): `node --version`
 - Make sure all dependencies are installed: `npm install`
-- Check that the TypeScript SDK was built correctly
+- Ensure the MCP SDK dependencies are installed via npm
 
 ### AI Can't Connect to the Server
 
 - Ensure the MCP server is running (`npm start`)
 - Check your AI assistant's settings to make sure it's configured to use MCP
 - For Cursor, make sure it's the latest version that supports MCP
-
-## Security Notes
-
-- Authentication tokens are stored locally in `.access-token.txt`
-- Tokens grant access to your OneNote data, so keep them secure
-- Tokens expire after some time, requiring re-authentication
-- No Azure setup or API keys are required
-
-## Credits
-
-This project builds upon the [azure-onenote-mcp-server](https://github.com/ZubeidHendricks/azure-onenote-mcp-server) by Zubeid Hendricks, with a focus on simplifying the authentication process and improving the user experience with AI assistants.
 
 ## License
 
