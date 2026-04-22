@@ -1,47 +1,71 @@
-import { DeviceCodeCredential } from '@azure/identity';
+import * as msal from '@azure/msal-node';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// Get current directory
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Path for storing the access token
 const tokenFilePath = path.join(__dirname, '.access-token.txt');
+const msalCacheFilePath = path.join(__dirname, '.msal-cache.json');
 
-// Client ID for Microsoft Graph API access
-const clientId = '14d82eec-204b-4c2f-b7e8-296a70dab67e'; // Microsoft Graph Explorer client ID
-const scopes = ['Notes.Read.All', 'Notes.ReadWrite.All', 'User.Read'];
+const CLIENT_ID = '14d82eec-204b-4c2f-b7e8-296a70dab67e';
+const AUTHORITY = 'https://login.microsoftonline.com/consumers';
+const SCOPES = ['Notes.Read', 'Notes.ReadWrite', 'User.Read'];
+
+const msalConfig = {
+  auth: {
+    clientId: CLIENT_ID,
+    authority: AUTHORITY,
+  },
+};
+
+const msalApp = new msal.PublicClientApplication(msalConfig);
 
 async function authenticate() {
   try {
-    // Use device code flow
-    const credential = new DeviceCodeCredential({
-      clientId: clientId,
-      userPromptCallback: (info) => {
-        // This will show the URL and code to the user
-        console.log('\n' + info.message);
+    if (fs.existsSync(msalCacheFilePath)) {
+      const cacheData = fs.readFileSync(msalCacheFilePath, 'utf8');
+      msalApp.getTokenCache().deserialize(cacheData);
+    }
+
+    const accounts = await msalApp.getTokenCache().getAllAccounts();
+    if (accounts.length > 0) {
+      try {
+        const result = await msalApp.acquireTokenSilent({
+          account: accounts[0],
+          scopes: SCOPES,
+        });
+        console.log('Token acquired silently (refreshed from cache).');
+        fs.writeFileSync(tokenFilePath, JSON.stringify({ token: result.accessToken }));
+        const cacheData = msalApp.getTokenCache().serialize();
+        fs.writeFileSync(msalCacheFilePath, cacheData);
+        console.log('Access token saved to:', tokenFilePath);
+        return;
+      } catch {
+        console.log('Silent token acquisition failed, starting device code flow...');
+      }
+    }
+
+    console.log('Starting authentication...');
+    console.log('You will see a URL and code to enter shortly...');
+
+    const result = await msalApp.acquireTokenByDeviceCode({
+      scopes: SCOPES,
+      deviceCodeCallback: (response) => {
+        console.log('\n' + response.message);
       }
     });
 
-    // Get an access token using device code flow
-    console.log('Starting authentication...');
-    console.log('You will see a URL and code to enter shortly...');
-    
-    const tokenResponse = await credential.getToken(scopes);
-    
-    // Save the token for future use
-    const accessToken = tokenResponse.token;
-    fs.writeFileSync(tokenFilePath, JSON.stringify({ token: accessToken }));
-    
+    fs.writeFileSync(tokenFilePath, JSON.stringify({ token: result.accessToken }));
+    const cacheData = msalApp.getTokenCache().serialize();
+    fs.writeFileSync(msalCacheFilePath, cacheData);
+
     console.log('\nAuthentication successful!');
     console.log('Access token saved to:', tokenFilePath);
-    
   } catch (error) {
     console.error('Authentication error:', error);
   }
 }
 
-// Run the authentication
-authenticate(); 
+authenticate();
