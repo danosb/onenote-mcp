@@ -107,6 +107,8 @@ cd onenote-mcp
 
 This project requires the MCP TypeScript SDK, which needs to be downloaded separately:
 
+> NOTE: The below commands only work on branch v1.x for typscript-sdk repo, so be sure to checkout that branch before running below commands
+
 ```bash
 git clone https://github.com/modelcontextprotocol/typescript-sdk.git
 cd typescript-sdk
