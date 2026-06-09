@@ -1,0 +1,20 @@
+{
+  "manifest_version": "0.2",
+  "name": "mcp-server-onenote",
+  "version": "0.1.0",
+  "description": "Connect Claude to Microsoft OneNote. List notebooks, sections, and pages, read page content, create pages, and search across your notes.",
+  "author": {
+    "name": "Paul Robichaux"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/onenote-mcp.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/onenote-mcp.mjs"
+      ]
+    }
+  },
+  "license": "MIT"
+}
