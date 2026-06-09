@@ -17,19 +17,51 @@ All of this happens directly through the AI interface without you having to swit
 
 ## Using with AI Assistants
 
+### Setup for Claude Desktop — .mcpb (Recommended)
+
+The easiest way to install this server in Claude Desktop is via the pre-built `.mcpb` bundle.
+
+1. Download `mcp-server-onenote.mcpb` from the [releases page](../../releases)
+2. Double-click the file — Claude Desktop will open an install prompt
+3. Click **Install**
+4. Restart Claude Desktop if prompted
+5. Ask Claude to authenticate with OneNote:
+   ```
+   Can you authenticate with my OneNote account?
+   ```
+   Claude will provide a URL and code to complete the Microsoft sign-in.
+
+### Setup for Claude Desktop — manual JSON config
+
+If you prefer to run the server from source, add it to Claude Desktop's config file
+(`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
+```json
+{
+  "mcpServers": {
+    "onenote": {
+      "command": "node",
+      "args": ["/absolute/path/to/your/onenote-mcp.mjs"],
+      "env": {}
+    }
+  }
+}
+```
+
+Restart Claude Desktop after saving the file.
+
 ### Setup for Cursor
 
 1. Clone this repository and follow the installation steps below
-2. Start the MCP server: `npm start`
-3. Register the server in Cursor:
+2. Register the server in Cursor:
    - Open Cursor preferences (Cmd+, on Mac or Ctrl+, on Windows)
    - Go to the "MCP" tab
    - Add a new MCP server with these settings:
-     - Name: `onenote` 
+     - Name: `onenote`
      - Command: `node`
      - Args: `["/path/to/your/onenote-mcp.mjs"]` (use absolute path)
 
-   Here's the complete JSON configuration example:
+   Complete JSON configuration example:
    ```json
    {
      "mcpServers": {
@@ -41,41 +73,10 @@ All of this happens directly through the AI interface without you having to swit
      }
    }
    ```
-   
-4. Restart Cursor
-5. In Cursor, you can now interact with your OneNote data using natural language:
 
-```
-Can you show me my OneNote notebooks?
-Create a new page in my first notebook with a summary of this conversation
-Find notes related to "project planning" in my OneNote
-```
+3. Restart Cursor
 
 The first time you ask about OneNote, the AI will guide you through the authentication process.
-
-### Setup for Claude Desktop (or other MCP-compatible assistants)
-
-1. Clone this repository and follow the installation steps below
-2. Start the MCP server: `npm start`
-3. In the Claude Desktop settings, add the OneNote MCP server:
-   - Name: `onenote`
-   - Command: `node`
-   - Args: `["/path/to/your/onenote-mcp.mjs"]` (use absolute path)
-   
-   JSON configuration example:
-   ```json
-   {
-     "mcpServers": {
-       "onenote": {
-         "command": "node",
-         "args": ["/absolute/path/to/your/onenote-mcp.mjs"],
-         "env": {}
-       }
-     }
-   }
-   ```
-   
-4. You can now ask Claude to interact with your OneNote data
 
 ## Features
 
@@ -92,7 +93,7 @@ The first time you ask about OneNote, the AI will guide you through the authenti
 
 ### Prerequisites
 
-- Node.js 16 or higher (install from [nodejs.org](https://nodejs.org/))
+- Node.js 18 or higher (install from [nodejs.org](https://nodejs.org/))
 - An active Microsoft account with access to OneNote
 - Git (install from [git-scm.com](https://git-scm.com/))
 
@@ -103,38 +104,26 @@ git clone https://github.com/yourusername/onenote-mcp.git
 cd onenote-mcp
 ```
 
-### Step 2: Download the TypeScript SDK
-
-This project requires the MCP TypeScript SDK, which needs to be downloaded separately:
-
-```bash
-git clone https://github.com/modelcontextprotocol/typescript-sdk.git
-cd typescript-sdk
-npm install
-npm run build
-cd ..
-```
-
-### Step 3: Install Project Dependencies
+### Step 2: Install Dependencies
 
 ```bash
 npm install
 ```
 
-### Step 4: Start the MCP Server
+### Step 3: Start the MCP Server
 
 ```bash
 npm start
 ```
 
-This will start the MCP server, and you'll see a message:
+You'll see:
 ```
 Server started successfully.
 Use the "authenticate" tool to start the authentication flow,
 or use "saveAccessToken" if you already have a token.
 ```
 
-### Step 5: Authenticate Through Your AI Assistant
+### Step 4: Authenticate Through Your AI Assistant
 
 Once the server is running, you can authenticate directly through your AI assistant:
 
@@ -240,9 +229,8 @@ node read-all-pages.js
 
 ### Server Won't Start
 
-- Verify Node.js is installed (version 16+): `node --version`
+- Verify Node.js is installed (version 18+): `node --version`
 - Make sure all dependencies are installed: `npm install`
-- Check that the TypeScript SDK was built correctly
 
 ### AI Can't Connect to the Server
 
