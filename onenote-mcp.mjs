@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-import { McpServer } from './typescript-sdk/dist/esm/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@microsoft/microsoft-graph-client';
-import { StdioServerTransport } from './typescript-sdk/dist/esm/server/stdio.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -20,12 +20,25 @@ const __dirname = path.dirname(__filename);
 // Path for storing the access token
 const tokenFilePath = path.join(__dirname, '.access-token.txt');
 
+function normalizeAccessToken(value) {
+  if (!value) return null;
+  let token = value.trim();
+  if (token.toLowerCase().startsWith('bearer ')) {
+    token = token.slice(7).trim();
+  }
+  return token;
+}
+
+function isLikelyJwt(token) {
+  return typeof token === 'string' && token.split('.').length === 3;
+}
+
 // Create the MCP server
 const server = new McpServer(
-  { 
+  {
     name: "onenote",
     version: "1.0.0",
-    description: "OneNote MCP Server" 
+    description: "OneNote MCP Server"
   },
   {
     capabilities: {
@@ -63,7 +76,11 @@ let graphClient = null;
 
 // Client ID for Microsoft Graph API access
 const clientId = '14d82eec-204b-4c2f-b7e8-296a70dab67e'; // Microsoft Graph Explorer client ID
-const scopes = ['Notes.Read.All', 'Notes.ReadWrite.All', 'User.Read'];
+const scopes = [
+  'https://graph.microsoft.com/Notes.Read',
+  'https://graph.microsoft.com/Notes.ReadWrite',
+  'https://graph.microsoft.com/User.Read'
+];
 
 // Function to ensure Graph client is created
 async function ensureGraphClient() {
@@ -80,19 +97,24 @@ async function ensureGraphClient() {
           // Fall back to using the raw token (old format)
           accessToken = tokenData;
         }
+        accessToken = normalizeAccessToken(accessToken);
       }
     } catch (error) {
       console.error("Error reading token file:", error);
     }
 
     if (!accessToken) {
-      throw new Error("Access token not found. Please save access token first.");
+      throw new Error("Access token not found. Please authenticate or save a valid access token.");
+    }
+
+    if (!isLikelyJwt(accessToken)) {
+      throw new Error("Invalid access token format. Please re-authenticate using the 'authenticate' tool or delete .access-token.txt and try again.");
     }
 
     // Create Microsoft Graph client
-    graphClient = Client.init({
-      authProvider: (done) => {
-        done(null, accessToken);
+    graphClient = Client.initWithMiddleware({
+      authProvider: {
+        getAccessToken: async () => accessToken
       }
     });
   }
@@ -115,6 +137,7 @@ async function createGraphClient() {
     // Use device code flow
     const credential = new DeviceCodeCredential({
       clientId: clientId,
+      tenantId: 'consumers',
       userPromptCallback: (info) => {
         // This will be shown to the user with the URL and code
         console.error('\n' + info.message);
@@ -124,11 +147,11 @@ async function createGraphClient() {
     try {
       // Get an access token using device code flow
       const tokenResponse = await credential.getToken(scopes);
-      
+
       // Save the token for future use
       accessToken = tokenResponse.token;
       fs.writeFileSync(tokenFilePath, JSON.stringify({ token: accessToken }));
-      
+
       // Initialize Graph client with the token
       graphClient = Client.initWithMiddleware({
         authProvider: {
@@ -137,7 +160,7 @@ async function createGraphClient() {
           }
         }
       });
-      
+
       return { type: 'device_code', client: graphClient };
     } catch (error) {
       console.error('Authentication error:', error);
@@ -154,24 +177,23 @@ server.tool(
     try {
       const result = await createGraphClient();
       if (result.type === 'device_code') {
-        return { 
+        return {
           content: [
             {
               type: "text",
-              text: "Authentication started. Please check the console for the URL and code."
-            }
-          ]
-        };
-      } else {
-        return { 
-          content: [
-            {
-              type: "text",
-              text: "Already authenticated with an access token."
+              text: "Authentication successful. Access token saved."
             }
           ]
         };
       }
+      return {
+        content: [
+          {
+            type: "text",
+            text: "Already authenticated with an access token."
+          }
+        ]
+      };
     } catch (error) {
       console.error("Error in authentication:", error);
       throw new Error(`Authentication failed: ${error.message}`);
@@ -186,11 +208,15 @@ server.tool(
   async (params) => {
     try {
       // Save the token for future use
-      accessToken = params.random_string;
+      const candidate = normalizeAccessToken(params.random_string);
+      if (!candidate || !isLikelyJwt(candidate)) {
+        throw new Error("Provided token is not a valid Microsoft Graph access token (JWT). Please use the 'authenticate' tool to obtain one.");
+      }
+      accessToken = candidate;
       const tokenData = JSON.stringify({ token: accessToken });
       fs.writeFileSync(tokenFilePath, tokenData);
       await createGraphClient();
-      return { 
+      return {
         content: [
           {
             type: "text",
@@ -237,7 +263,7 @@ server.tool(
     try {
       await ensureGraphClient();
       const response = await graphClient.api(`/me/onenote/notebooks`).get();
-      return { 
+      return {
         content: [
           {
             type: "text",
@@ -260,7 +286,7 @@ server.tool(
     try {
       await ensureGraphClient();
       const response = await graphClient.api(`/me/onenote/sections`).get();
-      return { 
+      return {
         content: [
           {
             type: "text",
@@ -284,9 +310,9 @@ server.tool(
       await ensureGraphClient();
       // Get sections first
       const sectionsResponse = await graphClient.api(`/me/onenote/sections`).get();
-      
+
       if (sectionsResponse.value.length === 0) {
-        return { 
+        return {
           content: [
             {
               type: "text",
@@ -295,12 +321,12 @@ server.tool(
           ]
         };
       }
-      
+
       // Use the first section
       const sectionId = sectionsResponse.value[0].id;
       const response = await graphClient.api(`/me/onenote/sections/${sectionId}/pages`).get();
-      
-      return { 
+
+      return {
         content: [
           {
             type: "text",
@@ -323,33 +349,33 @@ server.tool(
     try {
       console.error("GetPage called with params:", params);
       await ensureGraphClient();
-      
+
       // First, list all pages to find the one we want
       const pagesResponse = await graphClient.api('/me/onenote/pages').get();
       console.error("Got", pagesResponse.value.length, "pages");
-      
+
       let targetPage;
-      
+
       // If a page ID is provided, use it to find the page
       if (params.random_string && params.random_string.length > 0) {
         const pageId = params.random_string;
         console.error("Looking for page with ID:", pageId);
-        
+
         // Look for exact match first
         targetPage = pagesResponse.value.find(p => p.id === pageId);
-        
+
         // If no exact match, try matching by title
         if (!targetPage) {
           console.error("No exact match, trying title search");
-          targetPage = pagesResponse.value.find(p => 
+          targetPage = pagesResponse.value.find(p =>
             p.title && p.title.toLowerCase().includes(params.random_string.toLowerCase())
           );
         }
-        
+
         // If still no match, try partial ID match
         if (!targetPage) {
           console.error("No title match, trying partial ID match");
-          targetPage = pagesResponse.value.find(p => 
+          targetPage = pagesResponse.value.find(p =>
             p.id.includes(pageId) || pageId.includes(p.id)
           );
         }
@@ -358,32 +384,32 @@ server.tool(
         console.error("No ID provided, using first page");
         targetPage = pagesResponse.value[0];
       }
-      
+
       if (!targetPage) {
         throw new Error("Page not found");
       }
-      
+
       console.error("Target page found:", targetPage.title);
       console.error("Page ID:", targetPage.id);
-      
+
       try {
         const url = `https://graph.microsoft.com/v1.0/me/onenote/pages/${targetPage.id}/content`;
         console.error("Fetching content from:", url);
-        
+
         // Make direct HTTP request with fetch
         const response = await fetch(url, {
           headers: {
             'Authorization': `Bearer ${accessToken}`
           }
         });
-        
+
         if (!response.ok) {
           throw new Error(`HTTP error! Status: ${response.status} ${response.statusText}`);
         }
-        
+
         const content = await response.text();
         console.error(`Content received! Length: ${content.length} characters`);
-        
+
         // Return the raw HTML content
         return {
           content: [
@@ -395,7 +421,7 @@ server.tool(
         };
       } catch (error) {
         console.error("Error getting content:", error);
-        
+
         // Return a simple error message
         return {
           content: [
@@ -429,14 +455,14 @@ server.tool(
       await ensureGraphClient();
       // Get sections first
       const sectionsResponse = await graphClient.api(`/me/onenote/sections`).get();
-      
+
       if (sectionsResponse.value.length === 0) {
         throw new Error("No sections found");
       }
-      
+
       // Use the first section
       const sectionId = sectionsResponse.value[0].id;
-      
+
       // Create simple HTML content
       const simpleHtml = `
         <!DOCTYPE html>
@@ -449,13 +475,13 @@ server.tool(
           </body>
         </html>
       `;
-      
+
       const response = await graphClient
         .api(`/me/onenote/sections/${sectionId}/pages`)
         .header("Content-Type", "application/xhtml+xml")
         .post(simpleHtml);
-      
-      return { 
+
+      return {
         content: [
           {
             type: "text",
@@ -477,10 +503,10 @@ server.tool(
   async (params) => {
     try {
       await ensureGraphClient();
-      
+
       // Get all pages
       const response = await graphClient.api(`/me/onenote/pages`).get();
-      
+
       // If search string is provided, filter the results
       if (params.random_string && params.random_string.length > 0) {
         const searchTerm = params.random_string.toLowerCase();
@@ -491,8 +517,8 @@ server.tool(
           }
           return false;
         });
-        
-        return { 
+
+        return {
           content: [
             {
               type: "text",
@@ -502,7 +528,7 @@ server.tool(
         };
       } else {
         // Return all pages if no search term
-        return { 
+        return {
           content: [
             {
               type: "text",
@@ -524,11 +550,11 @@ async function main() {
     // Connect to standard I/O
     const transport = new StdioServerTransport();
     await server.connect(transport);
-    
+
     console.error('Server started successfully.');
     console.error('Use the "authenticate" tool to start the authentication flow,');
     console.error('or use "saveAccessToken" if you already have a token.');
-    
+
     // Keep the process alive
     process.on('SIGINT', () => {
       process.exit(0);
