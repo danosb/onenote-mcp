@@ -92,7 +92,8 @@ The first time you ask about OneNote, the AI will guide you through the authenti
 
 ### Prerequisites
 
-- Node.js 16 or higher (install from [nodejs.org](https://nodejs.org/))
+- Node.js 18 or higher (install from [nodejs.org](https://nodejs.org/)). An `.nvmrc` is
+  included, so `nvm use` will select the recommended version.
 - An active Microsoft account with access to OneNote
 - Git (install from [git-scm.com](https://git-scm.com/))
 
@@ -103,25 +104,16 @@ git clone https://github.com/yourusername/onenote-mcp.git
 cd onenote-mcp
 ```
 
-### Step 2: Download the TypeScript SDK
-
-This project requires the MCP TypeScript SDK, which needs to be downloaded separately:
-
-```bash
-git clone https://github.com/modelcontextprotocol/typescript-sdk.git
-cd typescript-sdk
-npm install
-npm run build
-cd ..
-```
-
-### Step 3: Install Project Dependencies
+### Step 2: Install Project Dependencies
 
 ```bash
 npm install
 ```
 
-### Step 4: Start the MCP Server
+> The MCP TypeScript SDK is now installed automatically as the published
+> `@modelcontextprotocol/sdk` npm package — no separate clone or build step is required.
+
+### Step 3: Start the MCP Server
 
 ```bash
 npm start
@@ -134,7 +126,7 @@ Use the "authenticate" tool to start the authentication flow,
 or use "saveAccessToken" if you already have a token.
 ```
 
-### Step 5: Authenticate Through Your AI Assistant
+### Step 4: Authenticate Through Your AI Assistant
 
 Once the server is running, you can authenticate directly through your AI assistant:
 
@@ -150,6 +142,20 @@ Once the server is running, you can authenticate directly through your AI assist
 3. Go to the URL, enter the code, and sign in with your Microsoft account
 
 4. After successful authentication, you can start using OneNote with your AI assistant
+
+> **Tip:** After authenticating you can confirm the token actually works by running
+> `node verify-token.js`. It calls Microsoft Graph directly and lists your notebooks,
+> so you know the connection is good before wiring it into your AI assistant.
+
+### A note on account types
+
+Both **personal** Microsoft accounts (outlook.com/hotmail/live) and **work or school**
+(Azure AD) accounts are supported — authentication uses the `common` tenant by default.
+You can restrict this with the `GRAPH_TENANT` environment variable
+(`consumers` = personal only, `organizations` = work/school only, or a specific tenant ID).
+
+Personal accounts receive a **compact (non-JWT) access token** from Microsoft Graph, while
+work/school accounts receive a JWT. Both are valid — the server accepts either.
 
 ## Available MCP Tools
 
@@ -211,6 +217,9 @@ For testing or development purposes, you can also use the provided scripts direc
 # Authenticate with Microsoft
 npm run auth
 
+# Verify the saved token works against Microsoft Graph
+node verify-token.js
+
 # List your notebooks
 npm run list-notebooks
 
@@ -238,11 +247,26 @@ node read-all-pages.js
 - Try clearing browser cookies and cache
 - If you get "expired_token" errors, restart the authentication process
 
+### "The request does not contain a valid authentication token" (HTTP 401, code 40001)
+
+This happens when the stored token was minted with the wrong Graph scopes — most often
+on a **personal Microsoft account**, which cannot consent to the `.All` scopes the older
+versions requested. The server now requests resource-qualified, non-`.All` delegated
+scopes (`Notes.Read`, `Notes.ReadWrite`, `User.Read`) against the `common` tenant, which
+works for both personal and work/school accounts.
+
+If you still hit this error:
+
+1. Delete the stale token: `rm .access-token.txt`
+2. Re-authenticate: `npm run auth`
+3. Confirm it works: `node verify-token.js` (should print your notebooks)
+4. Restart the MCP server / your AI assistant so it reloads the new token
+
 ### Server Won't Start
 
-- Verify Node.js is installed (version 16+): `node --version`
+- Verify Node.js is installed (version 18+): `node --version` (run `nvm use` to match `.nvmrc`)
 - Make sure all dependencies are installed: `npm install`
-- Check that the TypeScript SDK was built correctly
+- If you see an error resolving `@modelcontextprotocol/sdk`, re-run `npm install` to pull the published package
 
 ### AI Can't Connect to the Server
 
